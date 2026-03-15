@@ -16,6 +16,9 @@ public interface ExchangeRateRepository extends JpaRepository<ExchangeRate, Long
     // historico de uma moeda ordenado por data
     List<ExchangeRate> findByTargetCurrencyOrderByDateAsc(String targetCurrency);
 
+    // historico de uma moeda a partir de uma data
+    List<ExchangeRate> findByTargetCurrencyAndDateGreaterThanEqualOrderByDateAsc(String targetCurrency, LocalDate startDate);
+
     // historico de duas moedas num periodo — usado no /compare
     List<ExchangeRate> findByTargetCurrencyInAndDateBetweenOrderByDateAsc(
             List<String> currencies,
@@ -30,7 +33,7 @@ public interface ExchangeRateRepository extends JpaRepository<ExchangeRate, Long
             WHERE e.targetCurrency = :currency
             AND e.date >= :startDate
             """)
-    Object[] findSummaryByCurrency(
+    List<Object[]> findSummaryByCurrency(
             @Param("currency") String currency,
             @Param("startDate") LocalDate startDate
     );

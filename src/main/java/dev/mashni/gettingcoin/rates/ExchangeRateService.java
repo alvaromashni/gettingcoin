@@ -36,19 +36,21 @@ public class ExchangeRateService {
 
     // GET /rates/summary?currency=BRL
     public SummaryDTO getSummary(String currency) {
+        validateCurrency(currency);
         LocalDate startDate = LocalDate.now().minusDays(DAYS_BACK);
 
-        Object[] result = repository.findSummaryByCurrency(currency.toUpperCase(), startDate);
+        List<Object[]> results = repository.findSummaryByCurrency(currency.toUpperCase(), startDate);
 
-        if (result == null || result[0] == null) {
+        if (results.isEmpty() || results.get(0)[0] == null) {
             throw new RuntimeException("Nenhum dado encontrado para: " + currency);
         }
 
+        Object[] row = results.get(0);
         return new SummaryDTO(
                 currency.toUpperCase(),
-                ((BigDecimal) result[0]).setScale(6, RoundingMode.HALF_UP),
-                (BigDecimal) result[1],
-                (BigDecimal) result[2],
+                BigDecimal.valueOf((Double) row[0]).setScale(6, RoundingMode.HALF_UP),
+                (BigDecimal) row[1],
+                (BigDecimal) row[2],
                 startDate,
                 LocalDate.now()
         );
@@ -56,6 +58,13 @@ public class ExchangeRateService {
 
     // GET /rates/compare?from=USD&to=BRL
     public List<ComparisonDTO> compare(String from, String to) {
+        validateCurrency(from);
+        validateCurrency(to);
+
+        if (from.equalsIgnoreCase(to)) {
+            throw new IllegalArgumentException("As moedas 'from' e 'to' devem ser diferentes");
+        }
+
         LocalDate startDate = LocalDate.now().minusDays(DAYS_BACK);
         LocalDate endDate = LocalDate.now();
 
@@ -88,8 +97,11 @@ public class ExchangeRateService {
 
     // GET /rates/variation?currency=EUR
     public List<DailyVariationDTO> getDailyVariation(String currency) {
+        validateCurrency(currency);
+        LocalDate startDate = LocalDate.now().minusDays(DAYS_BACK);
+
         List<ExchangeRate> rates = repository
-                .findByTargetCurrencyOrderByDateAsc(currency.toUpperCase());
+                .findByTargetCurrencyAndDateGreaterThanEqualOrderByDateAsc(currency.toUpperCase(), startDate);
 
         if (rates.size() < 2) {
             throw new RuntimeException("Dados insuficientes para calcular variacao de: " + currency);
@@ -100,11 +112,14 @@ public class ExchangeRateService {
                     ExchangeRate hoje = rates.get(i);
                     ExchangeRate ontem = rates.get(i - 1);
 
-                    BigDecimal variacao = hoje.getRate()
-                            .subtract(ontem.getRate())
-                            .divide(ontem.getRate(), 6, RoundingMode.HALF_UP)
-                            .multiply(BigDecimal.valueOf(100))
-                            .setScale(4, RoundingMode.HALF_UP);
+                    BigDecimal variacao = BigDecimal.ZERO;
+                    if (ontem.getRate().compareTo(BigDecimal.ZERO) != 0) {
+                        variacao = hoje.getRate()
+                                .subtract(ontem.getRate())
+                                .divide(ontem.getRate(), 6, RoundingMode.HALF_UP)
+                                .multiply(BigDecimal.valueOf(100))
+                                .setScale(4, RoundingMode.HALF_UP);
+                    }
 
                     return new DailyVariationDTO(
                             hoje.getDate(),
@@ -115,4 +130,14 @@ public class ExchangeRateService {
                 })
                 .collect(Collectors.toList());
     }
+
+    private void validateCurrency(String currency) {
+        if (!SUPPORTED_CURRENCIES.contains(currency.toUpperCase())) {
+            throw new IllegalArgumentException(
+                    "Moeda nao suportada: " + currency.toUpperCase() +
+                            ". Valores aceitos: " + SUPPORTED_CURRENCIES
+            );
+        }
+    }
+
 }
